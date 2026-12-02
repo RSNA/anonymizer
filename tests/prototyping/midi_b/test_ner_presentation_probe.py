@@ -6,9 +6,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from anonymizer.controller.ai.embedded_phi.ner.engine import Entity
-from eval.midi_b.ner_presentation_probe import (
+from prototyping.midi_b.ner_presentation_probe import (
     ProbeCase,
     load_underremove_cases,
+    main,
     probe_case,
     write_probe_report,
 )
@@ -56,7 +57,7 @@ def test_probe_case_presentation_sensitive() -> None:
         return [Entity(label="ID", start=i, end=i + 10, score=0.9)]
 
     with patch(
-        "eval.midi_b.ner_presentation_probe.detect_entities",
+        "prototyping.midi_b.ner_presentation_probe.detect_entities",
         side_effect=_fake,
     ):
         result = probe_case(case)
@@ -74,7 +75,7 @@ def test_write_probe_report(tmp_path: Path) -> None:
         fail_count=2,
     )
     with patch(
-        "eval.midi_b.ner_presentation_probe.detect_entities",
+        "prototyping.midi_b.ner_presentation_probe.detect_entities",
         return_value=[],
     ):
         result = probe_case(case)
@@ -83,3 +84,25 @@ def test_write_probe_report(tmp_path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert "model_gap" in text
     assert (tmp_path / "ner_presentation_probe_cases.json").is_file()
+
+
+def test_main_writes_report(tmp_path: Path) -> None:
+    csv_path = tmp_path / "disc.csv"
+    csv_path.write_text(
+        "index,check_passed,check_score,tag_ds,tag_name,file_value,answer_value,"
+        "action,action_text,category,subcategory,modality,class,patient,study,"
+        "series,instance,file_name\n"
+        '0,0,0,"<(0018,1030)>",Protocol Name,<x>,<Ordered for 8371727310 by PH>,'
+        "<text_removed>,<8371727310>,c,s,PT,c,p,st,se,i,f\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out"
+    with patch("prototyping.midi_b.ner_presentation_probe.detect_entities", return_value=[]):
+        rc = main([f"--out-dir={out_dir}", "--limit", "7", "--verbose", "--", str(csv_path)])
+    assert rc == 0
+    assert (out_dir / "ner_presentation_probe_cases.json").is_file()
+    assert list(out_dir.glob("*.md"))
+
+
+def test_main_missing_csv_returns_2(tmp_path: Path) -> None:
+    assert main([str(tmp_path / "nope.csv")]) == 2

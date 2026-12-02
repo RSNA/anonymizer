@@ -20,13 +20,19 @@ probe_case(case, *, detect_options=None, distractors=None) -> ProbeResult
 
 write_probe_report(results, out_dir) -> Path
     Write summary Markdown + JSON case list.
+
+Run as ``python -m prototyping.midi_b.ner_presentation_probe CSV [--out-dir D]
+[--limit N]``; ``eval.midi_b ner-probe`` launches it this way so the eval
+package never imports the product.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import logging
+import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -361,6 +367,34 @@ def run_probe_from_discrepancy(
     )
 
 
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry: probe a discrepancy CSV and print the report path."""
+    parser = argparse.ArgumentParser(
+        prog="python -m prototyping.midi_b.ner_presentation_probe",
+        description="Chunk vs isolated OpenMed probe on text_removed discrepancy rows",
+    )
+    parser.add_argument("discrepancy_csv", type=Path, help="Path to discrepancy_report_participant.csv")
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Report directory (default: sibling ner_presentation_probe/)",
+    )
+    parser.add_argument("--limit", type=int, default=200, help="Max unique under-remove cases (default 200)")
+    parser.add_argument("-v", "--verbose", action="store_true", help="debug logging (default: info)")
+    args = parser.parse_args(argv)
+    if not args.discrepancy_csv.is_file():
+        print(f"discrepancy CSV not found: {args.discrepancy_csv}", file=sys.stderr)
+        return 2
+    out = args.out_dir or args.discrepancy_csv.parent / "ner_presentation_probe"
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    report = run_probe_from_discrepancy(args.discrepancy_csv, out, limit=args.limit)
+    print(f"wrote {report}", file=sys.stderr)
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # Private
 # ---------------------------------------------------------------------------
@@ -462,3 +496,7 @@ def _result_dict(r: ProbeResult) -> dict:
     d = asdict(r)
     # dataclasses.asdict is fine for nested ProbeCase
     return d
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
