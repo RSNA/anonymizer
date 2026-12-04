@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import logging
 import shutil
@@ -12,7 +13,6 @@ from pathlib import Path
 
 from eval.midi_b.answer_filter import filter_answer_db
 from eval.midi_b.inventory import stage_import_subset
-from eval.midi_b.ner_presentation_probe import run_probe_from_discrepancy
 from eval.midi_b.paths import DEFAULT_HARNESS_RUNS, new_run_dir, split_paths
 from eval.midi_b.project_prep import prepare_project_dir
 from eval.midi_b.report import write_score_report
@@ -336,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     probe = sub.add_parser(
         "ner-probe",
-        help="Chunk vs isolated OpenMed probe on text_removed discrepancy rows",
+        help="Chunk vs isolated OpenMed probe on text_removed discrepancy rows (needs a source checkout)",
     )
     probe.add_argument(
         "discrepancy_csv",
@@ -360,14 +360,27 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_ner_probe(args: argparse.Namespace) -> int:
-    """Run OpenMed chunk-vs-isolated probe; write Markdown + JSON case list."""
+    """Run the OpenMed chunk-vs-isolated probe out of process; write Markdown + JSON."""
     disc = Path(args.discrepancy_csv)
     if not disc.is_file():
         raise SystemExit(f"discrepancy CSV not found: {disc}")
     out = Path(args.out_dir) if args.out_dir else disc.parent / "ner_presentation_probe"
-    report = run_probe_from_discrepancy(disc, out, limit=int(args.limit))
-    print(f"wrote {report}", file=sys.stderr)
-    return 0
+    # Top-level name only: find_spec on a submodule would import the parent package here.
+    if importlib.util.find_spec("prototyping") is None:
+        raise SystemExit("ner-probe needs a source checkout: src/prototyping is not in the wheel")
+    cmd = [
+        sys.executable,
+        "-m",
+        "prototyping.midi_b.ner_presentation_probe",
+        f"--out-dir={out}",
+        "--limit",
+        str(int(args.limit)),
+    ]
+    if args.verbose:
+        cmd.append("--verbose")
+    cmd += ["--", str(disc)]
+    logger.info("exec: %s", " ".join(cmd))
+    return subprocess.run(cmd, check=False).returncode
 
 
 def main(argv: list[str] | None = None) -> int:
