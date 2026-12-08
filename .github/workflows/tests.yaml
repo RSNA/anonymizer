@@ -56,6 +56,10 @@ jobs:
         CI: "true"
       run: uv run --python ${{ matrix.python-version }} pytest
 
+    # tests/eval is not in testpaths. Run only its import guard: src/eval must not import anonymizer or prototyping.
+    - name: Run eval import guard
+      run: uv run --python ${{ matrix.python-version }} pytest tests/eval/midi_b/test_import_guard.py --no-cov
+
   changes:
     runs-on: ubuntu-24.04
     permissions:
