@@ -841,11 +841,15 @@ def headers_in_stack_order(headers: list[Dataset]) -> list[Dataset]:
             headers,
             key=lambda header: project_ipp_onto_normal(header.ImagePositionPatient, slice_normal),
         )
-    except (AttributeError, TypeError, ValueError):
-        return sorted(
-            headers,
-            key=lambda header: float(header.ImagePositionPatient[2]),
-        )
+    except (AttributeError, TypeError, ValueError, IndexError):
+        try:
+            return sorted(
+                headers,
+                key=lambda header: float(header.ImagePositionPatient[2]),
+            )
+        except (AttributeError, TypeError, ValueError, IndexError):
+            # CR/DX/secondary capture often omit IOP and IPP; keep file order.
+            return list(headers)
 
 
 def _unknown_geometry_result(notes: str) -> SeriesGeometryResult:

@@ -48,6 +48,7 @@ from tests.controller.tseg.support.synthetic_ct import (
     build_synthetic_derived_mip_series,
     build_synthetic_haste_sag_series,
     build_synthetic_oblique_ct_series,
+    build_synthetic_oriented_ct_series,
     build_synthetic_sagittal_ct_series,
     build_synthetic_scout_ct_series,
     build_synthetic_single_slice_ct_series,
@@ -221,6 +222,32 @@ def test_sorted_dicom_paths_projection_without_geometry_tags(tmp_path: Path) -> 
     assert header.Modality == "CR"
     assert not hasattr(header, "ImageOrientationPatient")
     assert not hasattr(header, "ImagePositionPatient")
+
+
+def test_analyze_series_geometry_without_geometry_tags_not_ts_suitable(tmp_path: Path) -> None:
+    """A series with no IOP or IPP is reported unsuitable instead of raising."""
+    series_dir = build_synthetic_oriented_ct_series(
+        tmp_path / "no_geometry",
+        num_slices=2,
+        image_orientation=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        stack_delta=[0.0, 0.0, 5.0],
+        require_min_volume_slices=False,
+    )
+    for path in series_dir.iterdir():
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        ds = pydicom.dcmread(path)
+        del ds.ImageOrientationPatient
+        del ds.ImagePositionPatient
+        ds.save_as(path)
+
+    headers = read_series_headers(series_dir)
+    assert headers_in_stack_order(headers) == headers
+
+    geometry = analyze_series_geometry(series_dir)
+    assert geometry.ts_suitable is False
+    assert geometry.plane == "unknown"
+    assert geometry.method == "fallback"
 
 
 def test_analyze_series_geometry_axial_chest(tmp_path: Path) -> None:
